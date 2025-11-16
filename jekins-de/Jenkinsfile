@@ -1,0 +1,50 @@
+pipeline {
+    agent any
+
+    stages {
+        stage('Checkout') {
+            steps {
+                git branch: 'main', url: 'https://github.com/YOUR_GITHUB_USERNAME/jenkins-demo.git'
+            }
+        }
+
+        stage('Build & Test with Maven') {
+            steps {
+                dir('java-app') {
+                    sh 'mvn clean test package'
+                }
+            }
+        }
+
+        stage('Archive WAR') {
+            steps {
+                dir('java-app') {
+                    archiveArtifacts artifacts: 'target/*.war', fingerprint: true
+                }
+            }
+        }
+
+        stage('Deploy to Remote Tomcat') {
+            steps {
+                sshagent(credentials: ['tomcat-ssh-key']) {
+                    sh '''
+                        echo "Starting deployment to remote Tomcat..."
+
+                        WAR_FILE=java-app/target/java-app.war
+                        REMOTE_USER=REMOTE_SSH_USER
+                        REMOTE_HOST=REMOTE_TOMCAT_IP
+                        REMOTE_TOMCAT_WEBAPPS=/opt/tomcat/webapps
+                        REMOTE_TOMCAT_SERVICE=tomcat
+
+                        scp -o StrictHostKeyChecking=no "$WAR_FILE" ${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_TOMCAT_WEBAPPS}/java-app.war
+
+                        ssh -o StrictHostKeyChecking=no ${REMOTE_USER}@${REMOTE_HOST} "sudo systemctl restart ${REMOTE_TOMCAT_SERVICE}"
+
+                        echo "Deployment completed."
+                    '''
+                }
+            }
+        }
+    }
+}
+
